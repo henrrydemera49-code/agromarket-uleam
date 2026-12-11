@@ -202,10 +202,62 @@ async function crearProducto(datos) {
 }
 
 async function actualizarProducto(id, datos) {
+  const camposPermitidos = [
+    "nombre", "precio", "unidad", "descripcion", "categoria_id",
+    "imagen_url", "activo"
+  ];
+  if (!id || !datos || !Object.keys(datos).length
+      || Object.keys(datos).some(campo => !camposPermitidos.includes(campo))) {
+    throw new Error("Los datos para actualizar el producto no son válidos.");
+  }
+  if (!auth.currentUser) throw new Error("Debes iniciar sesión para editar productos.");
+  if (datos.nombre !== undefined
+      && (typeof datos.nombre !== "string" || !datos.nombre.trim())) {
+    throw new Error("El nombre del producto es obligatorio.");
+  }
+  if (datos.precio !== undefined
+      && (!Number.isFinite(Number(datos.precio)) || Number(datos.precio) <= 0)) {
+    throw new Error("El precio debe ser mayor que cero.");
+  }
+  if (datos.unidad !== undefined
+      && !["unidad", "kg", "lb", "manojo", "docena"].includes(datos.unidad)) {
+    throw new Error("La unidad del producto no es válida.");
+  }
+  if (datos.descripcion !== undefined
+      && (typeof datos.descripcion !== "string" || datos.descripcion.length > 500)) {
+    throw new Error("La descripción no puede superar los 500 caracteres.");
+  }
+  if (datos.categoria_id !== undefined) {
+    if (typeof datos.categoria_id !== "string" || !datos.categoria_id) {
+      throw new Error("Selecciona una categoría válida.");
+    }
+    const categoria = await db.collection("categorias").doc(datos.categoria_id).get();
+    if (!categoria.exists || categoria.data().activo !== true) {
+      throw new Error("La categoría seleccionada no existe o está inactiva.");
+    }
+  }
+  if (datos.activo !== undefined && typeof datos.activo !== "boolean") {
+    throw new Error("El estado del producto no es válido.");
+  }
+  if (datos.imagen_url !== undefined
+      && datos.imagen_url !== null && typeof datos.imagen_url !== "string") {
+    throw new Error("La imagen del producto no es válida.");
+  }
+
+  const cambios = { ...datos };
+  if (cambios.nombre !== undefined) cambios.nombre = cambios.nombre.trim();
+  if (cambios.precio !== undefined) cambios.precio = Number(cambios.precio);
+  if (cambios.descripcion !== undefined) {
+    cambios.descripcion = String(cambios.descripcion).trim();
+  }
   await db.collection("productos").doc(id).update({
-    ...datos,
+    ...cambios,
     updated_at: firebase.firestore.FieldValue.serverTimestamp()
   });
+}
+
+async function eliminarProducto(id) {
+  await actualizarProducto(id, { activo: false });
 }
 
 function normalizarDetallesStock(detalles) {
